@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Admin Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body { background:#0d0d1a; color:white; font-family: Arial, sans-serif; }
+    .navbar {
+      display:flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 15px 30px;
+      background:#1a1a2e;
+      position: fixed;
+      top:0;
+      left:0;
+      right:0;
+      z-index:1000;
+    }
+    .navbar h2 { margin:0; }
+    .navbar a { color:white; text-decoration:none; font-weight:bold; }
+    .admin-container { margin:100px auto 50px; max-width:900px; padding:20px; background:#111; border-radius:10px; }
+    table { width:100%; border-collapse: collapse; margin-top:1rem; }
+    th, td { border:1px solid #333; padding:10px; text-align:center; }
+    th { background:#667eea; color:white; }
+    button { padding:5px 10px; border:none; border-radius:5px; cursor:pointer; }
+    .delete-btn { background:red; color:white; }
+    .edit-btn { background:orange; color:white; }
+    .role-btn { background:#667eea; color:white; }
+    .ban-container, .password-container, .discount-container { margin-top:30px; background:#1a1a2e; padding:15px; border-radius:8px; }
+    .ban-container input, .password-container input, .discount-container input, .discount-container select { padding:5px; margin:5px 10px 5px 0; border-radius:4px; border:none; }
+    .ban-btn { background:red; color:white; }
+    .unban-btn { background:green; color:white; }
+    .save-pass-btn { background:#667eea; color:white; }
+    #discountTable { margin-top:12px; }
+    #discountTable th, #discountTable td { font-size:14px; }
+    .small-note { font-size:12px; color:#bbb; margin-top:6px; }
+  </style>
+</head>
+<body>
+  <div class="navbar">
+    <h2>Admin Dashboard</h2>
+    <a href="SignIn.html">Logout</a>
+  </div>
+
+  <div class="admin-container">
+    <h2>Manage Users</h2>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="userTableBody"></tbody>
+    </table>
+
+    <div class="ban-container">
+      <h3>Ban / Unban Email</h3>
+      <input type="text" id="banEmailInput" placeholder="Email to ban/unban">
+      <input type="password" id="banPassInput" placeholder="Admin Password">
+      <button class="ban-btn" onclick="banEmail()">Ban</button>
+      <button class="unban-btn" onclick="unbanEmail()">Unban</button>
+    </div>
+
+    <div class="password-container">
+      <h3>Store User Password</h3>
+      <input type="text" id="passEmailInput" placeholder="User Email">
+      <input type="text" id="passInput" placeholder="Password">
+      <input type="password" id="passAdminInput" placeholder="Admin Password">
+      <button class="save-pass-btn" onclick="savePassword()">Save</button>
+      <div id="storedPasswords" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="discount-container">
+      <h3>Manage Discount Codes</h3>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <input type="text" id="codeInput" placeholder="e.g. SUMMER50 (letters/numbers only)">
+        <input type="number" id="discountValue" placeholder="Discount % (1-100)" min="1" max="100">
+        <select id="codeType">
+          <option value="forever">Forever</option>
+          <option value="once">One-time Use</option>
+        </select>
+        <input type="password" id="codeAdminPass" placeholder="Admin Password">
+        <button id="addCodeBtn" class="save-pass-btn" onclick="addDiscountCodeAdmin()">Add Code</button>
+        <button id="cancelEditBtn" style="display:none; margin-left:8px;" onclick="cancelEdit()">Cancel</button>
+      </div>
+      <p class="small-note">Create codes (forever or one-time). Use the table below to edit, delete or see used status.</p>
+      <div id="discountCodesList" style="margin-top:10px; display:none;"></div>
+      <table id="discountTable">
+        <thead>
+          <tr><th>Code</th><th>Value</th><th>Type</th><th>Used</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="discountTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const ADMIN_PASSWORD = "NM";
+    let editingCode = null;
+
+    window.addEventListener('DOMContentLoaded', () => {
+      displayStoredPasswords();
+      displayDiscountCodes();
+      loadUsers();
+    });
+
+    function loadUsers() {
+      const users = JSON.parse(localStorage.getItem('users')) || [];
+      const tbody = document.getElementById('userTableBody');
+      tbody.innerHTML = '';
+      const bannedEmails = JSON.parse(localStorage.getItem('bannedEmails')) || [];
+      users.forEach((user,index)=>{
+        const isBanned = bannedEmails.includes(user.email);
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${user.name}</td>
+          <td>${user.email}</td>
+          <td>${user.role || 'user'}</td>
+          <td>
+            <button class="role-btn" onclick="toggleRole(${index})" ${isBanned?"disabled":""}>Toggle Role</button>
+            <button class="delete-btn" onclick="deleteUser(${index})">Delete</button>
+            ${isBanned ? "<span style='color:red; margin-left:10px;'>BANNED</span>":""}
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    function deleteUser(index) {
+      let users = JSON.parse(localStorage.getItem('users')) || [];
+      if(confirm(`Delete ${users[index].name}?`)){
+        users.splice(index,1);
+        localStorage.setItem('users',JSON.stringify(users));
+        loadUsers();
+      }
+    }
+
+    function toggleRole(index){
+      let users = JSON.parse(localStorage.getItem('users')) || [];
+      users[index].role = users[index].role==="admin"?"user":"admin";
+      localStorage.setItem('users',JSON.stringify(users));
+      loadUsers();
+    }
+
+    function banEmail(){
+      const email = document.getElementById('banEmailInput').value.trim();
+      const password = document.getElementById('banPassInput').value;
+      if(password!==ADMIN_PASSWORD){ alert("❌ Wrong password!"); return;}
+      if(!email){ alert("Enter an email!"); return;}
+      let bannedEmails = JSON.parse(localStorage.getItem('bannedEmails')) || [];
+      if(!bannedEmails.includes(email)){ bannedEmails.push(email); localStorage.setItem('bannedEmails',JSON.stringify(bannedEmails)); alert(`✅ ${email} banned!`);} 
+      else { alert(`${email} is already banned.`);}
+      document.getElementById('banEmailInput').value=''; document.getElementById('banPassInput').value='';
+      loadUsers();
+    }
+
+    function unbanEmail(){
+      const email = document.getElementById('banEmailInput').value.trim();
+      const password = document.getElementById('banPassInput').value;
+      if(password!==ADMIN_PASSWORD){ alert("❌ Wrong password!"); return;}
+      if(!email){ alert("Enter an email!"); return;}
+      let bannedEmails = JSON.parse(localStorage.getItem('bannedEmails')) || [];
+      const idx = bannedEmails.indexOf(email);
+      if(idx>-1){ bannedEmails.splice(idx,1); localStorage.setItem('bannedEmails',JSON.stringify(bannedEmails)); alert(`✅ ${email} unbanned!`);} 
+      else { alert(`${email} is not banned.`);}
+      document.getElementById('banEmailInput').value=''; document.getElementById('banPassInput').value='';
+      loadUsers();
+    }
+
+    function savePassword(){
+      const email=document.getElementById('passEmailInput').value.trim();
+      const pass=document.getElementById('passInput').value.trim();
+      const adminPass=document.getElementById('passAdminInput').value;
+      if(adminPass!==ADMIN_PASSWORD){ alert("❌ Wrong admin password!"); return;}
+      if(!email || !pass){ alert("Enter both email and password!"); return;}
+      const BLOCKED_PASSWORDS=["shinliana26"];
+      if(BLOCKED_PASSWORDS.includes(pass.toLowerCase())){ alert("❌ This password is not allowed here."); return; }
+      let storedPasswords=JSON.parse(localStorage.getItem('storedPasswords'))||{};
+      storedPasswords[email]=pass;
+      localStorage.setItem('storedPasswords',JSON.stringify(storedPasswords));
+      alert(`✅ Password for ${email} saved!`);
+      displayStoredPasswords();
+      document.getElementById('passEmailInput').value='';
+      document.getElementById('passInput').value='';
+      document.getElementById('passAdminInput').value='';
+    }
+
+    function displayStoredPasswords(){
+      const storedPasswords=JSON.parse(localStorage.getItem('storedPasswords'))||{};
+      const container=document.getElementById('storedPasswords');
+      container.innerHTML="<strong>Stored Passwords:</strong><br>"+Object.entries(storedPasswords).map(([e,p])=>`${e}: ${p}`).join('<br>');
+    }
+
+    function getDiscountCodes(){
+      const raw=localStorage.getItem('discountCodes');
+      if(!raw) return {};
+      try{
+        let codes=JSON.parse(raw);
+        if(Array.isArray(codes)){
+          const obj={};
+          codes.forEach(d=>{ if(d && d.code) obj[d.code.toLowerCase()]={value:d.value,type:d.type,used:!!d.used}; });
+          codes=obj; localStorage.setItem('discountCodes',JSON.stringify(codes));
+        }
+        if(typeof codes!=='object'||codes===null) throw new Error('discountCodes is not an object');
+        return codes;
+      }catch(e){ console.error(e); localStorage.removeItem('discountCodes'); return {}; }
+    }
+
+    function addDiscountCodeAdmin(){
+      const codeEl=document.getElementById('codeInput');
+      const valueEl=document.getElementById('discountValue');
+      const typeEl=document.getElementById('codeType');
+      const adminPassEl=document.getElementById('codeAdminPass');
+
+      const code=(codeEl.value||'').trim().toLowerCase();
+      const value=Number(valueEl.value);
+      const type=typeEl.value;
+      const adminPass=(adminPassEl.value||'').trim();
+
+      if(adminPass!==ADMIN_PASSWORD){ alert("❌ Wrong admin password!"); return; }
+      if(!code){ alert("Enter a code"); codeEl.focus(); return;}
+      if(!value || value<1 || value>100){ alert("Enter a valid discount percent (1-100)"); valueEl.focus(); return;}
+      const blocked=["shinliana26"];
+      if(blocked.includes(code)){ alert("❌ This code is reserved and cannot be created here."); return;}
+      
+      const discountCodes=getDiscountCodes();
+      if(editingCode && editingCode!==code) delete discountCodes[editingCode];
+      discountCodes[code]={value,type,used:discountCodes[code]?.used||false};
+      localStorage.setItem('discountCodes',JSON.stringify(discountCodes));
+
+      editingCode=null;
+      document.getElementById('addCodeBtn').innerText='Add Code';
+      document.getElementById('cancelEditBtn').style.display='none';
+      codeEl.value=''; valueEl.value=''; typeEl.value='forever'; adminPassEl.value='';
+
+      alert(`✅ Code "${code.toUpperCase()}" saved!`);
+      displayDiscountCodes();
+    }
+
+    function editDiscountCodeAdmin(code){
+      const discountCodes=getDiscountCodes();
+      const info=discountCodes[code];
+      if(!info) return;
+      editingCode=code;
+      document.getElementById('codeInput').value=code.toUpperCase();
+      document.getElementById('discountValue').value=info.value;
+      document.getElementById('codeType').value=info.type;
+      document.getElementById('addCodeBtn').innerText='Update Code';
+      document.getElementById('cancelEditBtn').style.display='inline-block';
+      document.getElementById('codeAdminPass').value='';
+      document.getElementById('codeInput').focus();
+    }
+
+    function cancelEdit(){
+      editingCode=null;
+      document.getElementById('codeInput').value='';
+      document.getElementById('discountValue').value='';
+      document.getElementById('codeType').value='forever';
+      document.getElementById('addCodeBtn').innerText='Add Code';
+      document.getElementById('cancelEditBtn').style.display='none';
+      document.getElementById('codeAdminPass').value='';
+    }
+
+    function deleteDiscountCodeAdmin(code){
+      const discountCodes=getDiscountCodes();
+      if(!discountCodes[code]) return;
+      if(!confirm(`Delete code "${code.toUpperCase()}"?`)) return;
+      delete discountCodes[code];
+      localStorage.setItem('discountCodes',JSON.stringify(discountCodes));
+      alert(`❌ Code "${code.toUpperCase()}" deleted!`);
+      if(editingCode===code) cancelEdit();
+      displayDiscountCodes();
+    }
+
+    function displayDiscountCodes(){
+      const discountCodes=getDiscountCodes();
+      const container=document.getElementById('discountCodesList');
+      if(container){
+        container.innerHTML=Object.entries(discountCodes).map(([c,i])=>`${c.toUpperCase()} - ${i.value}% (${i.type}) ${i.type==='once' && i.used? "<span style='color:red'>(USED)</span>":""}`).join("<br>")||'<em>No codes</em>';
+      }
+      const tbody=document.getElementById('discountTableBody');
+      if(!tbody) return;
+      tbody.innerHTML='';
+      Object.entries(discountCodes).forEach(([code,info])=>{
+        const tr=document.createElement('tr');
+        const usedText=info.type==='once'?(info.used?'Yes':'No'):'-';
+        tr.innerHTML=`
+          <td style="text-transform:uppercase;">${code}</td>
+          <td>${info.value}%</td>
+          <td>${info.type}</td>
+          <td>${usedText}</td>
+          <td>
+            <button class="edit-btn" onclick="editDiscountCodeAdmin('${code}')">Edit</button>
+            <button class="delete-btn" onclick="deleteDiscountCodeAdmin('${code}')">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      if(!Object.keys(discountCodes).length){
+        const row=document.createElement('tr');
+        row.innerHTML=`<td colspan="5" style="color:#bbb;">No discount codes created yet.</td>`;
+        tbody.appendChild(row);
+      }
+    }
+
+    // expose functions
+    window.addDiscountCodeAdmin = addDiscountCodeAdmin;
+    window.editDiscountCodeAdmin = editDiscountCodeAdmin;
+    window.cancelEdit = cancelEdit;
+    window.deleteDiscountCodeAdmin = deleteDiscountCodeAdmin;
+    window.displayDiscountCodes = displayDiscountCodes;
+  </script>
+</body>
+</html>
